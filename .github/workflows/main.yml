@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp 工作坊報名自動回覆系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #25D366;
+            --primary-dark: #128C7E;
+            --bg-light: #f8fafc;
+            --bg-dark: #0f172a;
+            --card-light: #ffffff;
+            --card-dark: #1e293b;
+        }
+
+        * {
+            font-family: 'Noto Sans HK', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .dark body {
+            background: linear-gradient(135deg, #1e3a8a 0%, #581c87 100%);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+
+        .dark .glass-card {
+            background: rgba(30, 41, 59, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .upload-zone {
+            border: 3px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+
+        .upload-zone.dragover {
+            border-color: var(--primary);
+            background: rgba(37, 211, 102, 0.1);
+            transform: scale(1.02);
+        }
+
+        .whatsapp-btn {
+            background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);
+            transition: all 0.3s ease;
+        }
+
+        .whatsapp-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(37, 211, 102, 0.4);
+        }
+
+        .whatsapp-btn:active {
+            transform: translateY(0);
+        }
+
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .sent-row {
+            background: rgba(37, 211, 102, 0.1);
+        }
+
+        .opened-row {
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        .failed-row {
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        .pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        table {
+            font-size: 0.9rem;
+        }
+
+        @media (max-width: 640px) {
+            table {
+                font-size: 0.75rem;
+            }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-8 fade-in">
+            <h1 class="text-4xl md:text-5xl font-bold text-white mb-3">
+                📱 WhatsApp 自動回覆系統
+            </h1>
+            <p class="text-white text-lg opacity-90">工作坊報名確認訊息批量發送工具</p>
+        </div>
+
+        <!-- Main Card -->
+        <div class="glass-card rounded-2xl p-6 md:p-8 mb-6 fade-in">
+            <!-- Sender Phone Section -->
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-gray-800 dark:text-white mb-4">
+                    📱 第一步：設定你的 WhatsApp 號碼
+                </h2>
+                <div class="flex gap-3 items-start">
+                    <div class="flex-1">
+                        <input
+                            type="tel"
+                            id="senderPhone"
+                            value="64250010"
+                            class="w-full px-4 py-3 text-lg border-2 border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:border-green-500 dark:bg-gray-700 dark:text-white transition-colors"
+                            placeholder="輸入你的電話號碼"
+                        >
+                        <p class="text-sm text-gray-600 dark:text-gray-400 mt-2">
+                            💡 這是發送訊息的 WhatsApp 號碼（你的號碼）
+                        </p>
+                    </div>
+                    <button id="testWhatsAppBtn" class="whatsapp-btn text-white font-semibold py-3 px-6 rounded-xl shadow-lg whitespace-nowrap">
+                        測試連接
+                    </button>
+                </div>
+            </div>
+
+            <!-- Upload Section -->
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-gray-800 dark:text-white mb-4">
+                    📂 第二步：上傳報名資料
+                </h2>
+                <div id="uploadZone" class="upload-zone rounded-xl p-8 text-center cursor-pointer">
+                    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden">
+                    <svg class="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                    </svg>
+                    <p class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                        拖放檔案到此或點擊選擇
+                    </p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                        支援 Excel (.xlsx, .xls) 或 CSV 檔案
+                    </p>
+                </div>
+                <p class="text-sm text-gray-600 dark:text-gray-400 mt-3">
+                    💡 提示：檔案需包含「姓名」和「電話」欄位
+                </p>
+            </div>
+
+            <!-- Message Template Section -->
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-gray-800 dark:text-white mb-4">
+                    ✏️ 第三步：編輯訊息模板
+                </h2>
+                <textarea
+                    id="messageTemplate"
+                    rows="6"
+                    class="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-600 rounded-xl focus:outline-none focus:border-green-500 dark:bg-gray-700 dark:text-white transition-colors resize-none"
+                    placeholder="輸入訊息模板..."
+                >{姓名} 你好，
+
+由於大埔火災事故，廟宇文化節需要取消。因此，你之前報名的工作坊亦不會如期舉行。
+
+對於造成的不便，我們深感抱歉。如有任何查詢，歡迎隨時聯絡我們。
+
+謝謝你的理解。</textarea>
+                <p class="text-sm text-gray-600 dark:text-gray-400 mt-2">
+                    💡 使用 <code class="bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">{姓名}</code> 來個人化訊息
+                </p>
+            </div>
+
+            <!-- Data Preview Section -->
+            <div id="previewSection" class="hidden mb-8">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold text-gray-800 dark:text-white">
+                        📋 第四步：確認資料
+                    </h2>
+                    <span id="recordCount" class="text-sm font-semibold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-4 py-2 rounded-full"></span>
+                </div>
+                <div class="overflow-x-auto rounded-xl border-2 border-gray-200 dark:border-gray-700">
+                    <table class="w-full">
+                        <thead class="bg-gradient-to-r from-green-500 to-green-600 text-white">
+                            <tr>
+                                <th class="px-4 py-3 text-left">#</th>
+                                <th class="px-4 py-3 text-left">姓名</th>
+                                <th class="px-4 py-3 text-left">電話</th>
+                                <th class="px-4 py-3 text-left">狀態</th>
+                                <th class="px-4 py-3 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTable" class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div id="actionButtons" class="hidden space-y-4">
+                <!-- Quick Send Mode -->
+                <div id="quickSendCard" class="bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-6 text-white shadow-2xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-2xl font-bold mb-1">⚡ 快速發送模式</h3>
+                            <p class="text-green-100 text-sm">點擊下方按鈕，快速逐個打開對話</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-3xl font-bold" id="quickSendProgress">0/0</div>
+                            <div class="text-xs text-green-100">已打開</div>
+                        </div>
+                    </div>
+
+                    <a id="quickSendBtn" href="#" target="_blank" class="w-full bg-white text-green-600 font-bold py-5 px-6 rounded-xl shadow-lg hover:shadow-2xl transition-all transform hover:scale-105 flex items-center justify-center gap-3 text-xl no-underline">
+                        <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+                        </svg>
+                        <span id="quickSendBtnText">點擊打開下一個對話</span>
+                    </a>
+
+                    <div class="mt-4 flex items-center gap-2 text-sm text-green-100">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span id="quickSendHint">快速點擊此按鈕來逐個打開對話，不會被瀏覽器阻擋！</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-4">
+                    <button id="resetBtn" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transition-all">
+                        重新開始
+                    </button>
+                </div>
+
+                <!-- Quick Tips -->
+                <div class="bg-gradient-to-r from-blue-50 to-cyan-50 dark:from-blue-900/20 dark:to-cyan-900/20 border-2 border-blue-200 dark:border-blue-700 rounded-xl p-4">
+                    <h4 class="font-bold text-blue-800 dark:text-blue-300 mb-3 flex items-center gap-2">
+                        <span>💡</span>
+                        <span>超快速發送技巧</span>
+                    </h4>
+                    <div class="space-y-2 text-sm text-blue-700 dark:text-blue-300">
+                        <div class="flex items-start gap-2">
+                            <span class="font-bold">1️⃣</span>
+                            <span><strong>快速點擊綠色按鈕</strong>來逐個打開 WhatsApp 對話（100% 不會被阻擋）</span>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="font-bold">2️⃣</span>
+                            <span>每個視窗已經預填好訊息，你只需在 WhatsApp 按 <kbd class="bg-blue-200 dark:bg-blue-800 px-2 py-1 rounded">Enter</kbd> 發送</span>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="font-bold">3️⃣</span>
+                            <span><strong>推薦流程：</strong>點擊綠色按鈕 → 在 WhatsApp 按 Enter → 再點綠色按鈕 → 循環</span>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="font-bold">⚡</span>
+                            <span><strong>超快！</strong>熟練後，3 個人只需 10 秒就能全部打開和發送！</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Progress Section -->
+            <div id="progressSection" class="hidden mt-6">
+                <div class="bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
+                    <div id="progressBar" class="progress-bar bg-gradient-to-r from-green-500 to-green-600 h-full" style="width: 0%"></div>
+                </div>
+                <p id="progressText" class="text-center text-sm text-gray-600 dark:text-gray-400 mt-2"></p>
+            </div>
+        </div>
+
+        <!-- Instructions Card -->
+        <div class="glass-card rounded-2xl p-6 fade-in">
+            <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-4">📖 使用說明</h3>
+            <ol class="space-y-3 text-gray-700 dark:text-gray-300">
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">1.</span>
+                    <span>輸入你的 WhatsApp 號碼（訊息會從這個號碼發送）</span>
+                </li>
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">2.</span>
+                    <span>點擊「測試連接」確認 WhatsApp 可以正常打開</span>
+                </li>
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">3.</span>
+                    <span>從 Google Form 匯出 Excel 或 CSV 檔案並上傳（需包含「姓名」和「電話」欄位）</span>
+                </li>
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">4.</span>
+                    <span>編輯訊息模板（可使用 {姓名} 來個人化）</span>
+                </li>
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">5.</span>
+                    <span><strong>快速點擊綠色按鈕</strong>來逐個打開 WhatsApp 對話</span>
+                </li>
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">6.</span>
+                    <span>每打開一個對話後，在 WhatsApp 按 <kbd class="bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded text-xs">Enter</kbd> 發送訊息</span>
+                </li>
+                <li class="flex gap-3">
+                    <span class="font-bold text-green-600">7.</span>
+                    <span>重複步驟 5-6，直到全部發送完成（按鈕會顯示下一個人的名字）</span>
+                </li>
+            </ol>
+            <div class="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500 rounded">
+                <p class="text-sm text-blue-800 dark:text-blue-300 mb-2">
+                    <strong>💬 運作原理：</strong>
+                </p>
+                <p class="text-sm text-blue-800 dark:text-blue-300">
+                    系統會打開你手機或電腦上的 WhatsApp，訊息會從<strong>你自己的 WhatsApp 帳號</strong>發送給每位參加者。你需要在每個視窗中點擊「發送」來確認。
+                </p>
+            </div>
+            <div class="mt-4 p-4 bg-yellow-50 dark:bg-yellow-900/20 border-l-4 border-yellow-500 rounded">
+                <p class="text-sm text-yellow-800 dark:text-yellow-300">
+                    ⚠️ <strong>注意：</strong>電話號碼格式應為國際格式（如：852-12345678 或 85212345678）。如果是香港號碼且沒有國家代碼，系統會自動加上 +852。
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dark mode support
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('dark');
+        }
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+            if (event.matches) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        });
+
+        let participantsData = [];
+        let sentStatus = [];
+        let openedStatus = [];
+
+        // DOM Elements
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const senderPhone = document.getElementById('senderPhone');
+        const testWhatsAppBtn = document.getElementById('testWhatsAppBtn');
+        const messageTemplate = document.getElementById('messageTemplate');
+        const previewSection = document.getElementById('previewSection');
+        const dataTable = document.getElementById('dataTable');
+        const actionButtons = document.getElementById('actionButtons');
+        const quickSendBtn = document.getElementById('quickSendBtn');
+        const quickSendBtnText = document.getElementById('quickSendBtnText');
+        const quickSendProgress = document.getElementById('quickSendProgress');
+        const quickSendHint = document.getElementById('quickSendHint');
+        const resetBtn = document.getElementById('resetBtn');
+        const progressSection = document.getElementById('progressSection');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const recordCount = document.getElementById('recordCount');
+
+        let currentSendIndex = 0;
+
+        // Test WhatsApp Connection
+        testWhatsAppBtn.addEventListener('click', () => {
+            const phone = normalizePhone(senderPhone.value.trim());
+            if (!phone) {
+                showCustomAlert('請輸入你的電話號碼');
+                return;
+            }
+            const testMessage = '這是測試訊息，確認你的 WhatsApp 可以正常連接。';
+            const whatsappUrl = `https://wa.me/${phone.replace(/\+/g, '')}?text=${encodeURIComponent(testMessage)}`;
+            window.open(whatsappUrl, '_blank');
+            showCustomAlert('✅ 已打開你的 WhatsApp！如果能看到測試訊息，代表設定正確。');
+        });
+
+        // Upload Zone Click
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        // Drag and Drop
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // File Input Change
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        // Handle File Upload
+        function handleFile(file) {
+            const reader = new FileReader();
+
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+                    processData(jsonData);
+                } catch (error) {
+                    showCustomAlert('檔案讀取失敗，請確保檔案格式正確。');
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Process Data
+        function processData(data) {
+            participantsData = [];
+            sentStatus = [];
+            openedStatus = [];
+
+            // Find name and phone columns
+            const firstRow = data[0];
+            const nameKeys = Object.keys(firstRow).filter(key =>
+                key.includes('姓名') || key.includes('名字') || key.toLowerCase().includes('name')
+            );
+            const phoneKeys = Object.keys(firstRow).filter(key =>
+                key.includes('電話') || key.includes('手機') || key.toLowerCase().includes('phone') || key.toLowerCase().includes('tel')
+            );
+
+            if (nameKeys.length === 0 || phoneKeys.length === 0) {
+                showCustomAlert('找不到「姓名」或「電話」欄位，請確保 Excel 檔案包含這些欄位。');
+                return;
+            }
+
+            const nameKey = nameKeys[0];
+            const phoneKey = phoneKeys[0];
+
+            data.forEach(row => {
+                const name = row[nameKey];
+                const phone = row[phoneKey];
+
+                if (name && phone) {
+                    participantsData.push({
+                        name: String(name).trim(),
+                        phone: normalizePhone(String(phone).trim())
+                    });
+                    sentStatus.push(false);
+                    openedStatus.push(false);
+                }
+            });
+
+            if (participantsData.length === 0) {
+                showCustomAlert('沒有找到有效的資料記錄。');
+                return;
+            }
+
+            displayData();
+        }
+
+        // Normalize Phone Number
+        function normalizePhone(phone) {
+            // Remove all spaces, dashes, and parentheses
+            phone = phone.replace(/[\s\-\(\)]/g, '');
+
+            // If starts with +, keep it
+            if (phone.startsWith('+')) {
+                return phone;
+            }
+
+            // If starts with 852, add +
+            if (phone.startsWith('852')) {
+                return '+' + phone;
+            }
+
+            // If it's 8 digits (Hong Kong number), add +852
+            if (phone.length === 8 && /^\d{8}$/.test(phone)) {
+                return '+852' + phone;
+            }
+
+            // Otherwise, assume it needs +852
+            return '+852' + phone;
+        }
+
+        // Display Data
+        function displayData() {
+            dataTable.innerHTML = '';
+            recordCount.textContent = `共 ${participantsData.length} 筆記錄`;
+            currentSendIndex = 0;
+            updateQuickSendUI();
+
+            participantsData.forEach((participant, index) => {
+                const row = document.createElement('tr');
+                row.id = `row-${index}`;
+                row.className = 'hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors';
+
+                row.innerHTML = `
+                    <td class="px-4 py-3 font-semibold text-gray-700 dark:text-gray-300">${index + 1}</td>
+                    <td class="px-4 py-3 text-gray-800 dark:text-gray-200">${participant.name}</td>
+                    <td class="px-4 py-3 text-gray-600 dark:text-gray-400 font-mono">${participant.phone}</td>
+                    <td class="px-4 py-3">
+                        <span id="status-${index}" class="text-sm px-3 py-1 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400">
+                            未發送
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        <button onclick="sendSingle(${index})" class="whatsapp-btn text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                            發送
+                        </button>
+                    </td>
+                `;
+
+                dataTable.appendChild(row);
+            });
+
+            previewSection.classList.remove('hidden');
+            actionButtons.classList.remove('hidden');
+        }
+
+        // Generate WhatsApp Message
+        function generateMessage(name) {
+            return messageTemplate.value.replace(/{姓名}/g, name);
+        }
+
+        // Send to Single Participant
+        function sendSingle(index, markAsOpened = false) {
+            const participant = participantsData[index];
+            const message = generateMessage(participant.name);
+            const whatsappUrl = `https://wa.me/${participant.phone.replace(/\+/g, '')}?text=${encodeURIComponent(message)}`;
+
+            const newWindow = window.open(whatsappUrl, '_blank');
+
+            // Check if window was successfully opened
+            if (newWindow && !newWindow.closed) {
+                if (markAsOpened) {
+                    markAsOpened_func(index);
+                } else {
+                    markAsSent(index);
+                }
+                return true;
+            } else {
+                // Window was blocked
+                return false;
+            }
+        }
+
+        // Mark as Opened (not sent yet)
+        function markAsOpened_func(index) {
+            openedStatus[index] = true;
+            const statusEl = document.getElementById(`status-${index}`);
+            const rowEl = document.getElementById(`row-${index}`);
+
+            statusEl.textContent = '📱 已打開';
+            statusEl.className = 'text-sm px-3 py-1 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 font-semibold';
+            rowEl.classList.add('opened-row');
+        }
+
+        // Mark as Sent
+        function markAsSent(index) {
+            sentStatus[index] = true;
+            const statusEl = document.getElementById(`status-${index}`);
+            const rowEl = document.getElementById(`row-${index}`);
+
+            statusEl.textContent = '✓ 已發送';
+            statusEl.className = 'text-sm px-3 py-1 rounded-full bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 font-semibold';
+            rowEl.classList.add('sent-row');
+
+            updateProgress();
+        }
+
+        // Update Progress
+        function updateProgress() {
+            const sent = sentStatus.filter(s => s).length;
+            const total = sentStatus.length;
+            const percentage = (sent / total) * 100;
+
+            progressSection.classList.remove('hidden');
+            progressBar.style.width = `${percentage}%`;
+            progressText.textContent = `已發送 ${sent} / ${total} 筆訊息`;
+
+            if (sent === total) {
+                progressText.textContent = `🎉 完成！已發送所有 ${total} 筆訊息`;
+            }
+        }
+
+        // Quick Send Mode - One at a time using direct link
+        quickSendBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+
+            // Find next unsent participant
+            while (currentSendIndex < participantsData.length && (sentStatus[currentSendIndex] || openedStatus[currentSendIndex])) {
+                currentSendIndex++;
+            }
+
+            if (currentSendIndex >= participantsData.length) {
+                // All done!
+                quickSendBtnText.textContent = '🎉 全部完成！';
+                quickSendBtn.classList.add('opacity-50');
+                quickSendBtn.style.pointerEvents = 'none';
+                quickSendHint.textContent = '已成功打開所有對話！';
+                showCustomAlert('🎉 太棒了！所有 WhatsApp 對話都已打開！\n\n現在請在每個視窗中按 Enter 發送訊息。');
+                return;
+            }
+
+            // Get current participant
+            const participant = participantsData[currentSendIndex];
+            const message = generateMessage(participant.name);
+            const whatsappUrl = `https://wa.me/${participant.phone.replace(/\+/g, '')}?text=${encodeURIComponent(message)}`;
+
+            // Update the href and open in new tab
+            quickSendBtn.href = whatsappUrl;
+
+            // Mark as opened
+            markAsOpened_func(currentSendIndex);
+
+            // Update for next person
+            const justOpened = participant.name;
+            currentSendIndex++;
+
+            // Update UI
+            updateQuickSendUI();
+
+            // Show who was just opened
+            quickSendHint.textContent = `✅ 已打開：${justOpened} (${participant.phone})`;
+
+            // Update progress
+            progressSection.classList.remove('hidden');
+            updateProgress();
+
+            // The browser will automatically open the link in a new tab
+        });
+
+        // Update Quick Send UI
+        function updateQuickSendUI() {
+            const openedCount = openedStatus.filter(s => s).length + sentStatus.filter(s => s).length;
+            const total = participantsData.length;
+            quickSendProgress.textContent = `${openedCount}/${total}`;
+
+            if (currentSendIndex < participantsData.length) {
+                const nextParticipant = participantsData[currentSendIndex];
+                quickSendBtnText.textContent = `打開下一個：${nextParticipant.name}`;
+            } else {
+                quickSendBtnText.textContent = '🎉 全部完成！';
+            }
+        }
+
+        // Popup Blocked Dialog
+        function showPopupBlockedDialog(openedCount, failedCount, blockedIndexes) {
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+            modal.innerHTML = `
+                <div class="glass-card rounded-2xl p-6 max-w-lg w-full mx-4 fade-in">
+                    <div class="text-center mb-4">
+                        <div class="mx-auto h-16 w-16 bg-yellow-100 dark:bg-yellow-900 rounded-full flex items-center justify-center mb-4">
+                            <svg class="h-10 w-10 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-2">部分視窗被阻擋</h3>
+                    </div>
+                    <div class="text-gray-700 dark:text-gray-300 mb-6 space-y-3">
+                        <div class="bg-green-50 dark:bg-green-900/20 border-l-4 border-green-500 p-3 rounded">
+                            <p class="font-semibold text-green-800 dark:text-green-300">✅ 成功打開：${openedCount} 個對話</p>
+                        </div>
+                        <div class="bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500 p-3 rounded">
+                            <p class="font-semibold text-red-800 dark:text-red-300">❌ 被瀏覽器阻擋：${failedCount} 個對話</p>
+                        </div>
+                        <div class="bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500 p-3 rounded text-sm">
+                            <p class="font-semibold mb-2 text-blue-800 dark:text-blue-300">💡 解決方法：</p>
+                            <ul class="list-disc list-inside space-y-1 text-blue-700 dark:text-blue-300">
+                                <li>在瀏覽器地址欄右側，點擊彈窗圖示 🚫</li>
+                                <li>選擇「永遠允許來自此網站的彈窗」</li>
+                                <li>使用下方的「手動打開」按鈕逐個打開被阻擋的對話</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-3">
+                        <button id="retryBlockedBtn" class="w-full px-4 py-3 bg-gradient-to-r from-green-500 to-green-600 text-white hover:shadow-lg rounded-xl font-bold transition-all">
+                            🔄 重試被阻擋的對話
+                        </button>
+                        <button class="w-full px-4 py-3 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl font-semibold transition-all" onclick="this.closest('.fixed').remove()">
+                            關閉
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            // Retry button handler
+            const retryBtn = modal.querySelector('#retryBlockedBtn');
+            retryBtn.onclick = async () => {
+                modal.remove();
+                let retriedCount = 0;
+                for (const idx of blockedIndexes) {
+                    const success = sendSingle(idx, true);
+                    if (success) retriedCount++;
+                    await new Promise(resolve => setTimeout(resolve, 2500));
+                }
+                showCustomAlert(`重試完成！成功打開 ${retriedCount} / ${blockedIndexes.length} 個對話。`);
+            };
+
+            document.body.appendChild(modal);
+        }
+
+        // Batch Confirmation Dialog
+        function showBatchConfirmDialog(onConfirm) {
+            const unsentCount = sentStatus.filter(s => !s).length;
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+            modal.innerHTML = `
+                <div class="glass-card rounded-2xl p-6 max-w-md w-full mx-4 fade-in">
+                    <div class="text-center mb-4">
+                        <div class="mx-auto h-16 w-16 bg-green-100 dark:bg-green-900 rounded-full flex items-center justify-center mb-4">
+                            <svg class="h-10 w-10 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-2">批量打開確認</h3>
+                    </div>
+                    <div class="text-gray-700 dark:text-gray-300 mb-6 space-y-3">
+                        <p class="text-center text-lg">即將打開 <strong class="text-green-600 dark:text-green-400">${unsentCount}</strong> 個 WhatsApp 對話視窗</p>
+                        <div class="bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500 p-3 rounded text-sm">
+                            <p class="font-semibold mb-1">💡 溫馨提示：</p>
+                            <ul class="list-disc list-inside space-y-1">
+                                <li>系統會每隔 2.5 秒打開一個視窗</li>
+                                <li><strong>重要：</strong>請允許瀏覽器彈窗（點擊地址欄右側的圖示）</li>
+                                <li>在 WhatsApp 中按 Enter 即可快速發送</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button class="flex-1 px-4 py-3 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl font-semibold transition-all" onclick="this.closest('.fixed').remove()">
+                            取消
+                        </button>
+                        <button class="flex-1 px-4 py-3 bg-gradient-to-r from-green-500 to-green-600 text-white hover:shadow-lg rounded-xl font-bold transition-all" onclick="this.closest('.fixed').remove(); arguments[0]()">
+                            🚀 開始打開
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            // Pass the callback to the button
+            const confirmBtn = modal.querySelector('button:last-child');
+            confirmBtn.onclick = () => {
+                modal.remove();
+                onConfirm();
+            };
+
+            document.body.appendChild(modal);
+        }
+
+        // Reset
+        resetBtn.addEventListener('click', () => {
+            participantsData = [];
+            sentStatus = [];
+            openedStatus = [];
+            currentSendIndex = 0;
+            fileInput.value = '';
+            previewSection.classList.add('hidden');
+            actionButtons.classList.add('hidden');
+            progressSection.classList.add('hidden');
+            progressBar.style.width = '0%';
+            quickSendBtn.classList.remove('opacity-50');
+            quickSendBtn.style.pointerEvents = 'auto';
+        });
+
+        // Custom Alert Modal
+        function showCustomAlert(message) {
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+            modal.innerHTML = `
+                <div class="glass-card rounded-2xl p-6 max-w-md w-full mx-4 fade-in">
+                    <div class="text-center mb-4">
+                        <svg class="mx-auto h-12 w-12 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                    </div>
+                    <p class="text-gray-700 dark:text-gray-300 mb-6 text-center">${message}</p>
+                    <button class="w-full bg-gradient-to-r from-green-500 to-green-600 text-white font-bold py-3 px-6 rounded-xl hover:shadow-lg transition-all" onclick="this.closest('.fixed').remove()">
+                        確定
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+    </script>
+</body>
+</html>
